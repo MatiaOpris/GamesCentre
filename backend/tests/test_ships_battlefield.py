@@ -35,6 +35,16 @@ def test_ship_placement_validation():
     with pytest.raises(BattleshipError):
         game.attack_enemy(0, 0)
 
+    # Clear placement after placing a ship, then randomize
+    game.clear_player_placement()
+    assert len(game.player_board.ships) == 0
+    assert game.phase == "placement"
+    game.place_player_ship("destroyer", 2, 2, "V")
+    assert len(game.player_board.ships) == 1
+    game.randomize_player_fleet()
+    assert game.phase == "battle"
+    assert len(game.player_board.ships) == 5
+
 
 def test_random_placement_and_hidden_enemy_info():
     game = ShipsBattlefieldGame()
