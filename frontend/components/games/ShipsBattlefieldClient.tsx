@@ -6,9 +6,16 @@ import { ApiError, apiRequest } from "@/lib/api";
 import { ShipsBattlefieldState, UnplacedShipInfo } from "@/types/games";
 
 const COL_LABELS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
+const DIFFICULTIES = [
+  { id: 1, label: "Easy" },
+  { id: 2, label: "Medium" },
+  { id: 3, label: "Hard" },
+  { id: 4, label: "Godlike" },
+];
 
 export function ShipsBattlefieldClient() {
   const [state, setState] = useState<ShipsBattlefieldState | null>(null);
+  const [difficulty, setDifficulty] = useState<number>(2);
   const [selectedShip, setSelectedShip] = useState<UnplacedShipInfo["name"] | null>("carrier");
   const [orientation, setOrientation] = useState<"H" | "V">("H");
   const [loading, setLoading] = useState(true);
@@ -21,12 +28,13 @@ export function ShipsBattlefieldClient() {
     orientation: "H" | "V";
   } | null>(null);
 
-  const startGame = useCallback(async () => {
+  const startGame = useCallback(async (diff = 2) => {
     setLoading(true);
     setError(null);
     try {
       const data = await apiRequest<ShipsBattlefieldState>("/api/games/ships-battlefield/", {
         method: "POST",
+        body: JSON.stringify({ difficulty: diff }),
       });
       setState(data);
       setSelectedShip(data.unplaced_ships[0]?.name ?? null);
@@ -39,7 +47,10 @@ export function ShipsBattlefieldClient() {
 
   useEffect(() => {
     let active = true;
-    apiRequest<ShipsBattlefieldState>("/api/games/ships-battlefield/", { method: "POST" })
+    apiRequest<ShipsBattlefieldState>("/api/games/ships-battlefield/", {
+      method: "POST",
+      body: JSON.stringify({ difficulty: 2 }),
+    })
       .then((data) => {
         if (active) {
           setState(data);
@@ -194,14 +205,14 @@ export function ShipsBattlefieldClient() {
     }
   };
 
-  const restartGame = async () => {
-    if (!state) return startGame();
+  const restartGame = async (newDiff = difficulty) => {
+    if (!state) return startGame(newDiff);
     setLoading(true);
     setError(null);
     try {
       const data = await apiRequest<ShipsBattlefieldState>(
         `/api/games/ships-battlefield/${state.session_id}/restart`,
-        { method: "POST" }
+        { method: "POST", body: JSON.stringify({ difficulty: newDiff }) }
       );
       setState(data);
       setSelectedShip(data.unplaced_ships[0]?.name ?? "carrier");
@@ -247,7 +258,25 @@ export function ShipsBattlefieldClient() {
       statusMessage={state?.message}
       error={error}
       loading={loading}
-      onRestart={restartGame}
+      onRestart={() => restartGame(difficulty)}
+      extraControls={
+        <select
+          aria-label="Difficulty"
+          value={difficulty}
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            setDifficulty(next);
+            restartGame(next);
+          }}
+          className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white"
+        >
+          {DIFFICULTIES.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.label}
+            </option>
+          ))}
+        </select>
+      }
     >
       {!state ? (
         <div className="py-12 text-center text-slate-400">Preparing naval theatre...</div>

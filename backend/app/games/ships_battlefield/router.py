@@ -1,10 +1,15 @@
 from fastapi import APIRouter, HTTPException, status
 
 from app.core.session_manager import session_manager
-from app.games.ships_battlefield.engine import BattleshipError, ShipsBattlefieldGame
+from app.games.ships_battlefield.engine import (
+    DIFFICULTY_LABELS,
+    BattleshipError,
+    ShipsBattlefieldGame,
+)
 from app.games.ships_battlefield.schemas import (
     AttackRequest,
     ShipPlacementRequest,
+    ShipsBattlefieldStartRequest,
     ShipsBattlefieldStateResponse,
 )
 from app.shared.schemas import DeleteSessionResponse
@@ -23,10 +28,15 @@ def _build_response(
 
 
 @router.post("/", response_model=ShipsBattlefieldStateResponse, status_code=status.HTTP_201_CREATED)
-def start_ships_battlefield():
-    game = ShipsBattlefieldGame()
+def start_ships_battlefield(payload: ShipsBattlefieldStartRequest | None = None):
+    difficulty = payload.difficulty if payload else 2
+    game = ShipsBattlefieldGame(difficulty=difficulty)
     session = session_manager.create_session(GAME_TYPE, game)
-    return _build_response(session.session_id, game, "Place your fleet on My Fleet")
+    return _build_response(
+        session.session_id,
+        game,
+        f"Place your fleet on My Fleet ({DIFFICULTY_LABELS[difficulty]})",
+    )
 
 
 @router.get("/{session_id}", response_model=ShipsBattlefieldStateResponse)
@@ -94,11 +104,17 @@ def attack_enemy(session_id: str, payload: AttackRequest):
 
 
 @router.post("/{session_id}/restart", response_model=ShipsBattlefieldStateResponse)
-def restart_ships_battlefield(session_id: str):
+def restart_ships_battlefield(session_id: str, payload: ShipsBattlefieldStartRequest | None = None):
     session = session_manager.get_session(session_id, GAME_TYPE)
     with session.lock:
-        session.state = ShipsBattlefieldGame()
-        return _build_response(session.session_id, session.state, "Ships Battlefield restarted")
+        current_diff = session.state.difficulty
+        new_diff = payload.difficulty if payload is not None else current_diff
+        session.state = ShipsBattlefieldGame(difficulty=new_diff)
+        return _build_response(
+            session.session_id,
+            session.state,
+            f"Ships Battlefield restarted ({DIFFICULTY_LABELS[new_diff]})",
+        )
 
 
 @router.delete("/{session_id}", response_model=DeleteSessionResponse)

@@ -92,3 +92,19 @@ def test_repeated_attack_rejected():
     if game.phase == "battle":
         with pytest.raises(BattleshipError):
             game.attack_enemy(0, 0)
+
+
+def test_all_difficulties_play_to_completion():
+    for diff in (1, 2, 3, 4):
+        game = ShipsBattlefieldGame(difficulty=diff)
+        assert game.difficulty == diff
+        game.randomize_player_fleet()
+        for r in range(BOARD_SIZE):
+            for c in range(BOARD_SIZE):
+                if game.phase == "finished":
+                    break
+                game.attack_enemy(r, c)
+            if game.phase == "finished":
+                break
+        assert game.phase == "finished"
+        assert game.winner in ("human", "computer")

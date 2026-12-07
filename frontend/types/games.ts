@@ -95,6 +95,8 @@ export interface UnplacedShipInfo {
 export interface ShipsBattlefieldState {
   session_id: string;
   phase: "placement" | "battle" | "finished";
+  difficulty?: number;
+  difficulty_label?: string;
   my_fleet: string[][];
   enemy_waters: string[][];
   placed_ships: string[];
