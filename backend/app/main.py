@@ -8,6 +8,7 @@ from app.games.game_of_life.router import router as game_of_life_router
 from app.games.hangman.router import router as hangman_router
 from app.games.order_and_chaos.router import router as order_and_chaos_router
 from app.games.scramble.router import router as scramble_router
+from app.games.ships_battlefield.router import router as ships_battlefield_router
 from app.games.snake.router import router as snake_router
 from app.shared.schemas import HealthResponse
 
@@ -32,6 +33,7 @@ app.include_router(order_and_chaos_router)
 app.include_router(connect_four_router)
 app.include_router(hangman_router)
 app.include_router(scramble_router)
+app.include_router(ships_battlefield_router)
 
 
 @app.get("/health", response_model=HealthResponse, tags=["System"])
@@ -45,5 +47,6 @@ def health_check():
             "connect-four",
             "hangman",
             "scramble",
+            "ships-battlefield",
         ],
     )
