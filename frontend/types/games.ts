@@ -20,11 +20,20 @@ export interface SnakeState {
   message?: string | null;
 }
 
+export interface GameOfLifePreset {
+  id: string;
+  label: string;
+  description: string;
+}
+
 export interface GameOfLifeState {
   session_id: string;
   board: string[][];
+  rows: number;
+  cols: number;
   generation: number;
   alive_count: number;
+  presets?: GameOfLifePreset[];
   message?: string | null;
 }
 

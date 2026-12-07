@@ -130,6 +130,20 @@ def test_game_of_life_overlap_and_save_load():
         assert repo.get_board()[1][1] == "X"
 
 
+def test_game_of_life_101_oscillator_period_5_and_presets():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = GolRepo(data_dir=Path(tmp))
+        service = GolService(repo)
+        service.load_preset("101")
+        initial = [list(row) for row in repo.get_board()]
+        service.tick_generations(5)
+        assert repo.get_board() == initial
+
+        service.load_preset("gosper_glider_gun")
+        alive = sum(1 for row in repo.get_board() for cell in row if cell == "X")
+        assert alive == 36
+
+
 # ---------------------------------------------------------------------------
 # Order and Chaos
 # ---------------------------------------------------------------------------
