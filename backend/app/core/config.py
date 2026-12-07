@@ -16,12 +16,16 @@ class Settings:
 
     DATA_DIR: Path = Path(os.getenv("GAMES_DATA_DIR", str(DEFAULT_DATA_DIR)))
 
-    # CORS: explicit origins only (never wildcard '*')
+    # CORS: explicit origins only (never wildcard '*').
+    # In development, allow common local Next.js dev ports (3000-3010).
     CORS_ORIGINS: List[str] = [
         origin.strip()
         for origin in os.getenv(
             "CORS_ORIGINS",
-            "http://localhost:3000,http://127.0.0.1:3000",
+            ",".join(
+                [f"http://localhost:{p}" for p in range(3000, 3011)]
+                + [f"http://127.0.0.1:{p}" for p in range(3000, 3011)]
+            ),
         ).split(",")
         if origin.strip()
     ]
