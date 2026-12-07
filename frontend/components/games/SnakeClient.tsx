@@ -47,20 +47,20 @@ export function SnakeClient() {
   const [error, setError] = useState<string | null>(null);
   const [autoTick, setAutoTick] = useState(false);
   const [applesPerStep, setApplesPerStep] = useState(5);
-  const [speedStepMs, setSpeedStepMs] = useState(15);
+  const [speedBoostX, setSpeedBoostX] = useState(0.2);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const busyRef = useRef(false);
   const stateRef = useRef<SnakeState | null>(null);
   const pendingDirRef = useRef<"up" | "right" | "down" | "left" | null>(null);
-  const tickConfigRef = useRef({ applesPerStep: 5, speedStepMs: 15 });
+  const tickConfigRef = useRef({ applesPerStep: 5, speedBoostX: 0.2 });
 
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
 
   useEffect(() => {
-    tickConfigRef.current = { applesPerStep, speedStepMs };
-  }, [applesPerStep, speedStepMs]);
+    tickConfigRef.current = { applesPerStep, speedBoostX };
+  }, [applesPerStep, speedBoostX]);
 
   useEffect(() => {
     let active = true;
@@ -79,10 +79,11 @@ export function SnakeClient() {
     };
   }, []);
 
-  const BASE_TICK_MS = 380;
-  const MIN_TICK_MS = 120;
+  const BASE_TICK_MS = 260;
+  const MIN_TICK_MS = 80;
   const stairsClimbed = Math.floor((state?.score ?? 0) / applesPerStep);
-  const tickMs = Math.max(MIN_TICK_MS, BASE_TICK_MS - stairsClimbed * speedStepMs);
+  const speedMultiplier = Math.min(BASE_TICK_MS / MIN_TICK_MS, 1 + stairsClimbed * speedBoostX);
+  const tickMs = Math.max(MIN_TICK_MS, Math.round(BASE_TICK_MS / speedMultiplier));
   const applesToNextStair = applesPerStep - ((state?.score ?? 0) % applesPerStep);
 
   const startGame = useCallback(async () => {
@@ -238,7 +239,8 @@ export function SnakeClient() {
     const computeDelay = (score: number) => {
       const cfg = tickConfigRef.current;
       const level = Math.floor(score / cfg.applesPerStep);
-      return Math.max(120, 380 - level * cfg.speedStepMs);
+      const mult = Math.min(260 / 80, 1 + level * cfg.speedBoostX);
+      return Math.max(80, Math.round(260 / mult));
     };
 
     const scheduleNext = (waitMs: number) => {
@@ -353,7 +355,7 @@ export function SnakeClient() {
                 </div>
               </div>
               <div className="rounded-full bg-[#3d6323] px-2.5 py-0.5 text-xs font-bold text-lime-200">
-                Lv.{stairsClimbed + 1} · {(BASE_TICK_MS / tickMs).toFixed(1)}x
+                Lv.{stairsClimbed + 1} · {speedMultiplier.toFixed(1)}x
               </div>
             </div>
 
@@ -531,14 +533,14 @@ export function SnakeClient() {
                   <span>Speed boost</span>
                   <select
                     aria-label="Speed increase per stair"
-                    value={speedStepMs}
-                    onChange={(e) => setSpeedStepMs(Number(e.target.value))}
+                    value={speedBoostX}
+                    onChange={(e) => setSpeedBoostX(Number(e.target.value))}
                     className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
                   >
-                    <option value={10}>Gentle (-10ms)</option>
-                    <option value={15}>Gradual (-15ms)</option>
-                    <option value={25}>Moderate (-25ms)</option>
-                    <option value={40}>Turbo (-40ms)</option>
+                    <option value={0.1}>Gentle (+0.1x)</option>
+                    <option value={0.2}>Gradual (+0.2x)</option>
+                    <option value={0.3}>Moderate (+0.3x)</option>
+                    <option value={0.5}>Turbo (+0.5x)</option>
                   </select>
                 </label>
               </div>
