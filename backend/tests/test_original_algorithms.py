@@ -57,6 +57,32 @@ def test_snake_eat_apple_and_grow():
     assert snap["game_status"] == 1
 
 
+def test_snake_coil_loop_does_not_hang_regression():
+    repo = SnakeRepo()
+    service = SnakeService(repo)
+    service.create_board()
+    service.place_snake()  # (5, 5), direction up
+    board = repo.get_board()
+    # Place 4 apples in a 2x2+ coil path: up (4,5), right (4,6), down (5,6), then empty (6,6)
+    board[4][5] = "a"
+    board[4][6] = "a"
+    board[5][6] = "a"
+    board[6][6] = ""
+    board[6][5] = ""
+    repo.set_board(board)
+
+    service.move_distance(1)  # (4,5)
+    service.change_direction("right")
+    service.move_distance(1)  # (4,6)
+    service.change_direction("down")
+    service.move_distance(1)  # (5,6)
+    service.move_distance(1)  # (6,6)
+    service.change_direction("left")
+    # Now head is at (6,6), adjacent to body loop (5,5)-(4,5)-(4,6)-(5,6)
+    service.move_distance(1)  # (6,5) -> previously would hang if touching loop!
+    assert service.check_game_status() == 1
+
+
 # ---------------------------------------------------------------------------
 # Game of Life
 # ---------------------------------------------------------------------------
