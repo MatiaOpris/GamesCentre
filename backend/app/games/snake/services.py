@@ -176,6 +176,7 @@ class Service:
         return {
             "board": [list(row) for row in self.repository.get_board()],
             "board_size": self.repository.get_board_size(),
+            "snake_body": [[x, y] for x, y in self.__body],
             "score": self.__count,
             "snake_size": self.__snake_size,
             "direction": direction_names[self.__current_direction],

@@ -218,25 +218,28 @@ export function SnakeClient() {
     [autoTick]
   );
 
-  // Self-scheduling dynamic Auto-Run loop (Google Snake style)
+  // Drift-compensated self-scheduling dynamic Auto-Run loop (Google Snake style)
   useEffect(() => {
     if (!autoTick || !state || state.game_over) return;
     let cancelled = false;
     let timeoutId: ReturnType<typeof setTimeout>;
 
-    const scheduleNext = () => {
-      const score = stateRef.current?.score ?? 0;
-      const delay = Math.max(110, 360 - score * 14);
+    const scheduleNext = (waitMs: number) => {
       timeoutId = setTimeout(async () => {
         if (cancelled) return;
+        const startedAt = performance.now();
         await moveStep(1);
         if (!cancelled && stateRef.current && !stateRef.current.game_over) {
-          scheduleNext();
+          const score = stateRef.current.score ?? 0;
+          const targetDelay = Math.max(110, 360 - score * 14);
+          const elapsed = performance.now() - startedAt;
+          scheduleNext(Math.max(0, targetDelay - elapsed));
         }
-      }, delay);
+      }, waitMs);
     };
 
-    scheduleNext();
+    const initialScore = stateRef.current?.score ?? 0;
+    scheduleNext(Math.max(110, 360 - initialScore * 14));
     return () => {
       cancelled = true;
       clearTimeout(timeoutId);
@@ -339,43 +342,73 @@ export function SnakeClient() {
               </div>
             </div>
 
-            {/* Checkerboard Grass Grid */}
+            {/* Checkerboard Grass Grid + Smooth Gliding Snake Layer */}
             <div className="relative p-2.5">
               <div
-                className="grid touch-none select-none overflow-hidden rounded-lg"
-                style={{
-                  gridTemplateColumns: `repeat(${state.board_size}, minmax(0, 1fr))`,
-                }}
-                role="grid"
-                aria-label="Snake board"
+                className="relative touch-none select-none overflow-hidden rounded-lg"
                 onTouchStart={handleTouchStart}
                 onTouchEnd={handleTouchEnd}
               >
-                {state.board.map((row, r) =>
-                  row.map((cell, c) => {
-                    const isEven = (r + c) % 2 === 0;
-                    const grassBg = isEven ? "bg-[#AAD751]" : "bg-[#A2D149]";
-                    let label = "empty";
-                    if (cell === "*") label = "snake head";
-                    else if (cell === "+") label = "snake body";
-                    else if (cell === "a") label = "apple";
+                <div
+                  className="grid"
+                  style={{
+                    gridTemplateColumns: `repeat(${state.board_size}, minmax(0, 1fr))`,
+                  }}
+                  role="grid"
+                  aria-label="Snake board"
+                >
+                  {state.board.map((row, r) =>
+                    row.map((cell, c) => {
+                      const isEven = (r + c) % 2 === 0;
+                      const grassBg = isEven ? "bg-[#AAD751]" : "bg-[#A2D149]";
+                      let label = "empty";
+                      if (cell === "*") label = "snake head";
+                      else if (cell === "+") label = "snake body";
+                      else if (cell === "a") label = "apple";
 
+                      return (
+                        <div
+                          key={`${r}-${c}`}
+                          role="gridcell"
+                          aria-label={label}
+                          className={`flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center p-0.5 ${grassBg}`}
+                        >
+                          {cell === "a" && <AppleIcon className="h-7 w-7 drop-shadow-xs" />}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Smoothly interpolated Snake segments */}
+                <div className="pointer-events-none absolute inset-0">
+                  {(state.snake_body && state.snake_body.length > 0
+                    ? state.snake_body
+                    : []
+                  ).map(([r, c], idx) => {
+                    const cellPct = 100 / state.board_size;
+                    const animMs = autoTick ? Math.max(95, tickMs - 10) : 120;
                     return (
                       <div
-                        key={`${r}-${c}`}
-                        role="gridcell"
-                        aria-label={label}
-                        className={`flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center p-0.5 ${grassBg}`}
+                        key={idx}
+                        style={{
+                          width: `${cellPct}%`,
+                          height: `${cellPct}%`,
+                          transform: `translate3d(${c * 100}%, ${r * 100}%, 0)`,
+                          transition: `transform ${animMs}ms linear`,
+                          willChange: "transform",
+                        }}
+                        className="absolute left-0 top-0 p-0.5"
                       >
-                        {cell === "*" && <SnakeHead direction={state.direction} />}
-                        {cell === "+" && (
+                        {idx === 0 ? (
+                          <SnakeHead direction={state.direction} />
+                        ) : (
                           <div className="h-full w-full rounded-md bg-[#4E7CF6] shadow-xs" />
                         )}
-                        {cell === "a" && <AppleIcon className="h-7 w-7 drop-shadow-xs" />}
                       </div>
                     );
-                  })
-                )}
+                  })}
+                </div>
               </div>
 
               {state.game_over && (
