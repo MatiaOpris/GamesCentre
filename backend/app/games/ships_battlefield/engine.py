@@ -113,13 +113,22 @@ class Board:
         return sum(1 for ship in self.ships.values() if not ship.is_sunk)
 
 
+DIFFICULTY_LABELS: Dict[int, str] = {
+    1: "Easy",
+    2: "Medium",
+    3: "Hard",
+    4: "Godlike",
+}
+
+
 class ShipsBattlefieldGame:
     """
     Complete authoritative game state for Ships Battlefield.
     Maintains two independent boards and hides unhit enemy ship positions.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, difficulty: int = 2) -> None:
+        self.difficulty = difficulty if difficulty in DIFFICULTY_LABELS else 2
         self.player_board = Board()
         self.enemy_board = Board()
         self.enemy_board.place_fleet_randomly()
@@ -130,6 +139,7 @@ class ShipsBattlefieldGame:
         self.last_player_result: Optional[str] = None
         self.last_computer_result: Optional[str] = None
         self._ai_target_queue: List[Tuple[int, int]] = []
+        self._ai_active_hits: List[Tuple[int, int]] = []
 
     def place_player_ship(self, name: str, row: int, col: int, orientation: Orientation) -> None:
         if self.phase != "placement":
@@ -185,11 +195,14 @@ class ShipsBattlefieldGame:
         if outcome == "hit":
             if sunk_name:
                 self.last_computer_result = f"Enemy sunk your {sunk_name} at {coord}!"
+                sunk_coords = set(self.player_board.ships[sunk_name].coordinates)
+                self._ai_active_hits = [h for h in self._ai_active_hits if h not in sunk_coords]
                 self._ai_target_queue = [
                     c for c in self._ai_target_queue if c not in self.player_board.attacks
                 ]
             else:
                 self.last_computer_result = f"Enemy hit your ship at {coord}!"
+                self._ai_active_hits.append(coord)
                 for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
                     nr, nc = coord[0] + dr, coord[1] + dc
                     if 0 <= nr < BOARD_SIZE and 0 <= nc < BOARD_SIZE:
@@ -203,20 +216,85 @@ class ShipsBattlefieldGame:
             self.winner = "computer"
 
     def _choose_ai_coordinate(self) -> Tuple[int, int]:
-        while self._ai_target_queue:
-            candidate = self._ai_target_queue.pop(0)
-            if candidate not in self.player_board.attacks:
-                return candidate
-
         available = [
             (r, c)
             for r in range(BOARD_SIZE)
             for c in range(BOARD_SIZE)
             if (r, c) not in self.player_board.attacks
         ]
-        # Checkerboard parity hunt first, fallback to any available
+
+        # Difficulty 1 (Easy): pure random attack
+        if self.difficulty == 1:
+            return random.choice(available)
+
+        # Difficulty 3 (Hard): axis-locked targeter prioritizes collinear extensions
+        if self.difficulty == 3 and len(self._ai_active_hits) >= 2:
+            aligned = self._axis_aligned_targets()
+            if aligned:
+                return aligned[0]
+
+        # Difficulty 4 (Godlike): probability density heatmap over remaining ship sizes
+        if self.difficulty == 4:
+            return self._godlike_probability_target(available)
+
+        # Difficulty 2 (Medium) & Hard fallback: target queue + checkerboard parity hunt
+        while self._ai_target_queue:
+            candidate = self._ai_target_queue.pop(0)
+            if candidate not in self.player_board.attacks:
+                return candidate
+
         parity = [(r, c) for (r, c) in available if (r + c) % 2 == 0]
         return random.choice(parity if parity else available)
+
+    def _axis_aligned_targets(self) -> List[Tuple[int, int]]:
+        hits = sorted(self._ai_active_hits)
+        candidates: List[Tuple[int, int]] = []
+        for i in range(len(hits)):
+            for j in range(i + 1, len(hits)):
+                r1, c1 = hits[i]
+                r2, c2 = hits[j]
+                if r1 == r2:
+                    for nc in (min(c1, c2) - 1, max(c1, c2) + 1):
+                        if 0 <= nc < BOARD_SIZE and (r1, nc) not in self.player_board.attacks:
+                            candidates.append((r1, nc))
+                elif c1 == c2:
+                    for nr in (min(r1, r2) - 1, max(r1, r2) + 1):
+                        if 0 <= nr < BOARD_SIZE and (nr, c1) not in self.player_board.attacks:
+                            candidates.append((nr, c1))
+        return candidates
+
+    def _godlike_probability_target(self, available: List[Tuple[int, int]]) -> Tuple[int, int]:
+        remaining_sizes = [
+            ship.size for ship in self.player_board.ships.values() if not ship.is_sunk
+        ]
+        if not remaining_sizes:
+            remaining_sizes = [2]
+
+        active_hit_set = set(self._ai_active_hits)
+        blocked_cells = {
+            coord
+            for coord, outcome in self.player_board.attacks.items()
+            if outcome == "miss" or coord not in active_hit_set
+        }
+
+        scores: Dict[Tuple[int, int], int] = {coord: 0 for coord in available}
+        for size in remaining_sizes:
+            for r in range(BOARD_SIZE):
+                for c in range(BOARD_SIZE):
+                    for dr, dc in ((0, 1), (1, 0)):
+                        coords = [(r + dr * k, c + dc * k) for k in range(size)]
+                        if all(0 <= cr < BOARD_SIZE and 0 <= cc < BOARD_SIZE for cr, cc in coords):
+                            if any(coord in blocked_cells for coord in coords):
+                                continue
+                            hits_covered = sum(1 for coord in coords if coord in active_hit_set)
+                            weight = 1 + hits_covered * 50
+                            for coord in coords:
+                                if coord in scores:
+                                    scores[coord] += weight
+
+        max_score = max(scores.values())
+        best = [coord for coord, sc in scores.items() if sc == max_score]
+        return random.choice(best)
 
     def get_sanitized_my_fleet(self) -> List[List[str]]:
         """
@@ -264,6 +342,8 @@ class ShipsBattlefieldGame:
         player_sunk = [name for name, ship in self.player_board.ships.items() if ship.is_sunk]
         return {
             "phase": self.phase,
+            "difficulty": self.difficulty,
+            "difficulty_label": DIFFICULTY_LABELS[self.difficulty],
             "my_fleet": self.get_sanitized_my_fleet(),
             "enemy_waters": self.get_sanitized_enemy_waters(),
             "placed_ships": placed_ships,
