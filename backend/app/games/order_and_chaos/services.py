@@ -39,7 +39,7 @@ class Service:
 
         return table.draw()
 
-    def human_and_ai_moves(self, x, y, char):
+    def human_and_ai_moves(self, x, y, char, difficulty=2):
         board = self.repository.get_board()
         if x < 0 or x > 5 or y < 0 or y > 5 or board[x][y] != '1':
             raise CoordinatesError('Your coordinates are not good')
@@ -52,18 +52,108 @@ class Service:
             if status != 'playing':
                 return
 
-            blocked = self.check_and_block_four(board, char)
+            if not any('1' in row for row in board):
+                return
 
-            if not blocked and any('1' in row for row in board):
-                found = False
-                ai_char = 'O' if char == 'X' else 'X'
-                while not found:
-                    ai_x = random.randint(0, 5)
-                    ai_y = random.randint(0, 5)
-                    if board[ai_x][ai_y] == '1':
-                        board[ai_x][ai_y] = str(ai_char)
-                        found = True
-                        self.repository.set_board(board)
+            if difficulty == 1:
+                self._random_chaos_move(board, char)
+                return
+
+            blocked = self.check_and_block_four(board, char)
+            if blocked:
+                return
+
+            if difficulty == 3:
+                if self._block_three_in_a_row(board, char):
+                    return
+                self._random_chaos_move(board, char)
+            elif difficulty == 4:
+                self._godlike_chaos_move(board, char)
+            else:
+                # Difficulty 2 (Medium): original non-blocking behavior
+                self._random_chaos_move(board, char)
+
+    def _random_chaos_move(self, board, char):
+        found = False
+        ai_char = 'O' if char == 'X' else 'X'
+        while not found:
+            ai_x = random.randint(0, 5)
+            ai_y = random.randint(0, 5)
+            if board[ai_x][ai_y] == '1':
+                board[ai_x][ai_y] = str(ai_char)
+                found = True
+                self.repository.set_board(board)
+
+    def _iter_five_windows(self):
+        # Horizontal
+        for r in range(6):
+            for c in range(2):
+                yield [(r, c + i) for i in range(5)]
+        # Vertical
+        for c in range(6):
+            for r in range(2):
+                yield [(r + i, c) for i in range(5)]
+        # Main diagonal
+        for r in range(2):
+            for c in range(2):
+                yield [(r + i, c + i) for i in range(5)]
+        # Anti-diagonal
+        for r in range(4, 6):
+            for c in range(2):
+                yield [(r - i, c + i) for i in range(5)]
+
+    def _block_three_in_a_row(self, board, char):
+        opposite = 'O' if char == 'X' else 'X'
+        for window in self._iter_five_windows():
+            vals = [board[r][c] for r, c in window]
+            if vals.count(char) >= 3 and vals.count('1') >= 1 and vals.count(opposite) == 0:
+                empties = [(r, c) for r, c in window if board[r][c] == '1']
+                r, c = empties[0]
+                board[r][c] = opposite
+                self.repository.set_board(board)
+                return True
+        return False
+
+    def _godlike_chaos_move(self, board, char):
+        # 1. Block any 4-in-a-row of either symbol first
+        opposite = 'O' if char == 'X' else 'X'
+        if self.check_and_block_four(board, opposite):
+            return
+
+        # 2. Block most urgent 3-in-a-row or 2-in-a-row open 5-cell window
+        best_score = -10**9
+        best_move = None
+        windows = list(self._iter_five_windows())
+        empties = [(r, c) for r in range(6) for c in range(6) if board[r][c] == '1']
+
+        for r, c in empties:
+            for sym in ('O', 'X'):
+                board[r][c] = sym
+                score = 0
+                for w in windows:
+                    vals = [board[wr][wc] for wr, wc in w]
+                    x_cnt = vals.count('X')
+                    o_cnt = vals.count('O')
+                    if x_cnt > 0 and o_cnt > 0:
+                        score += 10  # Dead window for Order!
+                    elif x_cnt == 4 or o_cnt == 4:
+                        score -= 1000
+                    elif x_cnt == 3 or o_cnt == 3:
+                        score -= 100
+                    elif x_cnt == 2 or o_cnt == 2:
+                        score -= 10
+                # Slight preference for opposite symbol on ties
+                if sym == opposite:
+                    score += 1
+                board[r][c] = '1'
+                if score > best_score:
+                    best_score = score
+                    best_move = (r, c, sym)
+
+        if best_move:
+            r, c, sym = best_move
+            board[r][c] = sym
+            self.repository.set_board(board)
 
     def check_and_block_four(self, board, char):
         blocked = False

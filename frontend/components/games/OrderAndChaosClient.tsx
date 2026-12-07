@@ -5,18 +5,27 @@ import { GameShell } from "@/components/GameShell";
 import { ApiError, apiRequest } from "@/lib/api";
 import { OrderAndChaosState } from "@/types/games";
 
+const DIFFICULTIES = [
+  { id: 1, label: "Easy" },
+  { id: 2, label: "Medium" },
+  { id: 3, label: "Hard" },
+  { id: 4, label: "Godlike" },
+];
+
 export function OrderAndChaosClient() {
   const [state, setState] = useState<OrderAndChaosState | null>(null);
+  const [difficulty, setDifficulty] = useState<number>(2);
   const [selectedChar, setSelectedChar] = useState<"X" | "O">("X");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const startGame = useCallback(async () => {
+  const startGame = useCallback(async (diff = 2) => {
     setLoading(true);
     setError(null);
     try {
       const data = await apiRequest<OrderAndChaosState>("/api/games/order-and-chaos/", {
         method: "POST",
+        body: JSON.stringify({ difficulty: diff }),
       });
       setState(data);
     } catch (err) {
@@ -28,7 +37,10 @@ export function OrderAndChaosClient() {
 
   useEffect(() => {
     let active = true;
-    apiRequest<OrderAndChaosState>("/api/games/order-and-chaos/", { method: "POST" })
+    apiRequest<OrderAndChaosState>("/api/games/order-and-chaos/", {
+      method: "POST",
+      body: JSON.stringify({ difficulty: 2 }),
+    })
       .then((data) => {
         if (active) setState(data);
       })
@@ -88,13 +100,13 @@ export function OrderAndChaosClient() {
     }
   };
 
-  const restartGame = async () => {
-    if (!state) return startGame();
+  const restartGame = async (newDiff = difficulty) => {
+    if (!state) return startGame(newDiff);
     setError(null);
     try {
       const data = await apiRequest<OrderAndChaosState>(
         `/api/games/order-and-chaos/${state.session_id}/restart`,
-        { method: "POST" }
+        { method: "POST", body: JSON.stringify({ difficulty: newDiff }) }
       );
       setState(data);
     } catch (err) {
@@ -109,7 +121,25 @@ export function OrderAndChaosClient() {
       statusMessage={state?.message}
       error={error}
       loading={loading}
-      onRestart={restartGame}
+      onRestart={() => restartGame(difficulty)}
+      extraControls={
+        <select
+          aria-label="Difficulty"
+          value={difficulty}
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            setDifficulty(next);
+            restartGame(next);
+          }}
+          className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white"
+        >
+          {DIFFICULTIES.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.label}
+            </option>
+          ))}
+        </select>
+      }
     >
       {!state ? (
         <div className="py-12 text-center text-slate-400">Loading 6×6 board...</div>
