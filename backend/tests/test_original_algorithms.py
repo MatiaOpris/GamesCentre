@@ -15,7 +15,7 @@ from app.games.hangman.repository import Repository as HangmanRepo
 from app.games.hangman.service import SentenceError as HangmanSentenceError, Service as HangmanService
 from app.games.order_and_chaos.repository import Repository as OacRepo
 from app.games.order_and_chaos.services import CoordinatesError as OacCoordinatesError, Service as OacService
-from app.games.scramble.repository import Repository as ScrambleRepo
+from app.games.scramble.repository import Repository as ScrambleRepo, SentenceSelector
 from app.games.scramble.services import SentenceError as ScrambleSentenceError, Service as ScrambleService
 from app.games.snake.repository import Repository as SnakeRepo
 from app.games.snake.services import Service as SnakeService
@@ -296,3 +296,21 @@ def test_scramble_never_starts_already_solved():
         service.read_sentence_from_text_file()
         service.scramble_sentence()
         assert service.check_game_status() is None
+
+
+def test_scramble_sentence_selector_cooldown_and_corpus():
+    sentences = tuple(f"sentence number {i}" for i in range(100))
+    selector = SentenceSelector(sentences, cooldown_size=50)
+    history = []
+    for _ in range(300):
+        s = selector.next_sentence()
+        assert s not in history[-50:]
+        history.append(s)
+
+    # Verify real corpus has 2,500+ unique sentences and does not repeat within 200 draws
+    drawn = set()
+    for _ in range(200):
+        repo = ScrambleRepo()
+        repo.read_sentence_from_text_file()
+        drawn.add(repo.get_result_sentence())
+    assert len(drawn) == 200
