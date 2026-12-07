@@ -6,6 +6,7 @@ class SnakeStateResponse(BaseModel):
     session_id: str
     board: list[list[str]]
     board_size: int
+    snake_body: list[list[int]] = []
     score: int
     snake_size: int
     direction: Literal["up", "right", "down", "left"]

@@ -11,6 +11,7 @@ export interface SnakeState {
   session_id: string;
   board: string[][];
   board_size: number;
+  snake_body?: number[][];
   score: number;
   snake_size: number;
   direction: "up" | "right" | "down" | "left";
