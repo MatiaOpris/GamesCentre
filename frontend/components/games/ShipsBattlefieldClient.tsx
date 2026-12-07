@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GameShell } from "@/components/GameShell";
 import { ApiError, apiRequest } from "@/lib/api";
 import { ShipsBattlefieldState, UnplacedShipInfo } from "@/types/games";
@@ -13,6 +13,9 @@ export function ShipsBattlefieldClient() {
   const [orientation, setOrientation] = useState<"H" | "V">("H");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [dragOrigin, setDragOrigin] = useState<{ row: number; col: number } | null>(null);
+  const [hoverCell, setHoverCell] = useState<{ row: number; col: number } | null>(null);
+  const justDraggedRef = useRef(false);
 
   const startGame = useCallback(async () => {
     setLoading(true);
@@ -50,28 +53,85 @@ export function ShipsBattlefieldClient() {
     };
   }, []);
 
-  const placeShip = async (row: number, col: number) => {
-    if (!state || state.phase !== "placement" || !selectedShip) return;
-    setError(null);
-    try {
-      const data = await apiRequest<ShipsBattlefieldState>(
-        `/api/games/ships-battlefield/${state.session_id}/place`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            ship_name: selectedShip,
-            row,
-            col,
-            orientation,
-          }),
-        }
-      );
-      setState(data);
-      setSelectedShip(data.unplaced_ships[0]?.name ?? null);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Invalid ship placement");
+  const placeShip = useCallback(
+    async (row: number, col: number, placeOrientation: "H" | "V" = orientation) => {
+      if (!state || state.phase !== "placement" || !selectedShip) return;
+      setError(null);
+      try {
+        const data = await apiRequest<ShipsBattlefieldState>(
+          `/api/games/ships-battlefield/${state.session_id}/place`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              ship_name: selectedShip,
+              row,
+              col,
+              orientation: placeOrientation,
+            }),
+          }
+        );
+        setState(data);
+        setSelectedShip(data.unplaced_ships[0]?.name ?? null);
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : "Invalid ship placement");
+      }
+    },
+    [state, selectedShip, orientation]
+  );
+
+  const selectedShipSize = useMemo(() => {
+    if (!state || !selectedShip) return 0;
+    return state.unplaced_ships.find((s) => s.name === selectedShip)?.size ?? 0;
+  }, [state, selectedShip]);
+
+  const placementPreview = useMemo(() => {
+    if (!state || state.phase !== "placement" || !selectedShipSize) return null;
+    const anchor = dragOrigin ?? hoverCell;
+    if (!anchor) return null;
+
+    let previewOrientation: "H" | "V" = orientation;
+    let startRow = anchor.row;
+    let startCol = anchor.col;
+
+    if (dragOrigin && hoverCell && (hoverCell.row !== dragOrigin.row || hoverCell.col !== dragOrigin.col)) {
+      const dr = hoverCell.row - dragOrigin.row;
+      const dc = hoverCell.col - dragOrigin.col;
+      previewOrientation = Math.abs(dc) >= Math.abs(dr) ? "H" : "V";
+      if (previewOrientation === "H" && dc < 0) {
+        startCol = dragOrigin.col - (selectedShipSize - 1);
+      } else if (previewOrientation === "V" && dr < 0) {
+        startRow = dragOrigin.row - (selectedShipSize - 1);
+      }
     }
-  };
+
+    const cells: { row: number; col: number }[] = [];
+    let valid = true;
+    for (let i = 0; i < selectedShipSize; i++) {
+      const r = previewOrientation === "H" ? startRow : startRow + i;
+      const c = previewOrientation === "H" ? startCol + i : startCol;
+      if (r < 0 || r >= 10 || c < 0 || c >= 10 || state.my_fleet[r]?.[c] === "ship") {
+        valid = false;
+      }
+      if (r >= 0 && r < 10 && c >= 0 && c < 10) {
+        cells.push({ row: r, col: c });
+      }
+    }
+
+    return { startRow, startCol, orientation: previewOrientation, cells, valid };
+  }, [state, selectedShipSize, dragOrigin, hoverCell, orientation]);
+
+  useEffect(() => {
+    if (!dragOrigin) return;
+    const handlePointerUp = () => {
+      justDraggedRef.current = true;
+      if (placementPreview) {
+        placeShip(placementPreview.startRow, placementPreview.startCol, placementPreview.orientation);
+      }
+      setDragOrigin(null);
+    };
+    window.addEventListener("pointerup", handlePointerUp);
+    return () => window.removeEventListener("pointerup", handlePointerUp);
+  }, [dragOrigin, placementPreview, placeShip]);
 
   const randomizeFleet = async () => {
     if (!state || state.phase !== "placement") return;
@@ -204,7 +264,7 @@ export function ShipsBattlefieldClient() {
             <div className="rounded-xl border border-cyan-500/30 bg-cyan-950/20 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="text-sm font-semibold text-white">
-                  Fleet Placement ({state.unplaced_ships.length} remaining)
+                  Fleet Placement ({state.unplaced_ships.length} remaining) — click or press &amp; drag in any direction
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -273,7 +333,12 @@ export function ShipsBattlefieldClient() {
               <h2 className="mb-2 text-sm font-bold uppercase tracking-wider text-slate-300">
                 Board 1 — My Fleet
               </h2>
-              <div className="inline-block rounded-xl border border-slate-800 bg-slate-950 p-3">
+              <div
+                className="inline-block rounded-xl border border-slate-800 bg-slate-950 p-3 select-none"
+                onPointerLeave={() => {
+                  if (!dragOrigin) setHoverCell(null);
+                }}
+              >
                 <div className="mb-1 grid grid-cols-11 gap-1 text-center text-[10px] text-slate-500">
                   <div />
                   {COL_LABELS.map((l) => (
@@ -283,20 +348,49 @@ export function ShipsBattlefieldClient() {
                 {state.my_fleet.map((row, r) => (
                   <div key={r} className="mb-1 grid grid-cols-11 gap-1 items-center">
                     <div className="text-center text-[10px] text-slate-500">{r + 1}</div>
-                    {row.map((cell, c) => (
-                      <button
-                        key={`${r}-${c}`}
-                        type="button"
-                        disabled={state.phase !== "placement"}
-                        onClick={() => placeShip(r, c)}
-                        aria-label={`My Fleet ${COL_LABELS[c]}${r + 1}: ${cell}`}
-                        className={`h-6 w-6 sm:h-7 sm:w-7 rounded border text-[10px] font-bold transition-colors ${renderMyFleetCell(
-                          cell
-                        )} ${state.phase === "placement" ? "cursor-pointer" : "cursor-default"}`}
-                      >
-                        {cell === "hit" || cell === "sunk" ? "✕" : cell === "miss" ? "•" : ""}
-                      </button>
-                    ))}
+                    {row.map((cell, c) => {
+                      const inPreview =
+                        state.phase === "placement" &&
+                        placementPreview?.cells.some((p) => p.row === r && p.col === c);
+                      const previewClass = inPreview
+                        ? placementPreview?.valid
+                          ? "bg-cyan-400/50 border-cyan-300"
+                          : "bg-rose-500/50 border-rose-400"
+                        : renderMyFleetCell(cell);
+                      return (
+                        <button
+                          key={`${r}-${c}`}
+                          type="button"
+                          disabled={state.phase !== "placement"}
+                          onPointerDown={(e) => {
+                            if (state.phase !== "placement") return;
+                            e.preventDefault();
+                            setDragOrigin({ row: r, col: c });
+                            setHoverCell({ row: r, col: c });
+                          }}
+                          onPointerEnter={() => {
+                            if (state.phase === "placement") {
+                              setHoverCell({ row: r, col: c });
+                            }
+                          }}
+                          onClick={() => {
+                            if (justDraggedRef.current) {
+                              justDraggedRef.current = false;
+                              return;
+                            }
+                            if (!dragOrigin) {
+                              placeShip(r, c, orientation);
+                            }
+                          }}
+                          aria-label={`My Fleet ${COL_LABELS[c]}${r + 1}: ${cell}`}
+                          className={`h-6 w-6 sm:h-7 sm:w-7 rounded border text-[10px] font-bold transition-colors ${previewClass} ${
+                            state.phase === "placement" ? "cursor-pointer touch-none" : "cursor-default"
+                          }`}
+                        >
+                          {cell === "hit" || cell === "sunk" ? "✕" : cell === "miss" ? "•" : ""}
+                        </button>
+                      );
+                    })}
                   </div>
                 ))}
               </div>

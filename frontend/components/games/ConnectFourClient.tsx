@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { GameShell } from "@/components/GameShell";
 import { ApiError, apiRequest } from "@/lib/api";
 import { ConnectFourState } from "@/types/games";
@@ -17,6 +17,25 @@ export function ConnectFourClient() {
   const [difficulty, setDifficulty] = useState<number>(2);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [droppedCells, setDroppedCells] = useState<Record<string, string>>({});
+  const prevBoardRef = useRef<string[][] | null>(null);
+
+  const updateBoardWithDrop = useCallback((nextState: ConnectFourState) => {
+    const prev = prevBoardRef.current;
+    const newlyDropped: Record<string, string> = {};
+    if (prev) {
+      for (let r = 0; r < nextState.board.length; r++) {
+        for (let c = 0; c < nextState.board[r].length; c++) {
+          if (prev[r]?.[c] === "0" && nextState.board[r][c] !== "0") {
+            newlyDropped[`${r}-${c}`] = nextState.board[r][c];
+          }
+        }
+      }
+    }
+    prevBoardRef.current = nextState.board.map((row) => [...row]);
+    setDroppedCells(newlyDropped);
+    setState(nextState);
+  }, []);
 
   const startGame = useCallback(async (diff: number) => {
     setLoading(true);
@@ -26,7 +45,8 @@ export function ConnectFourClient() {
         method: "POST",
         body: JSON.stringify({ difficulty: diff }),
       });
-      setState(data);
+      prevBoardRef.current = null;
+      updateBoardWithDrop(data);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to start Connect Four");
     } finally {
@@ -41,7 +61,7 @@ export function ConnectFourClient() {
       body: JSON.stringify({ difficulty: 2 }),
     })
       .then((data) => {
-        if (active) setState(data);
+        if (active) updateBoardWithDrop(data);
       })
       .catch((err) => {
         if (active) setError(err instanceof ApiError ? err.message : "Failed to start Connect Four");
@@ -66,7 +86,7 @@ export function ConnectFourClient() {
           body: JSON.stringify({ column: col }),
         }
       );
-      setState(data);
+      updateBoardWithDrop(data);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Invalid column");
     } finally {
@@ -86,7 +106,8 @@ export function ConnectFourClient() {
           body: JSON.stringify({ difficulty: newDiff }),
         }
       );
-      setState(data);
+      prevBoardRef.current = null;
+      updateBoardWithDrop(data);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to restart");
     } finally {
@@ -150,24 +171,36 @@ export function ConnectFourClient() {
               ))}
             </div>
 
-            <div className="grid grid-cols-7 gap-2" role="grid" aria-label="Connect Four board">
+            <div className="grid grid-cols-7 gap-2 overflow-hidden" role="grid" aria-label="Connect Four board">
               {state.board.map((row, r) =>
-                row.map((cell, c) => (
-                  <button
-                    key={`${r}-${c}`}
-                    type="button"
-                    disabled={state.game_over || loading}
-                    onClick={() => dropPiece(c + 1)}
-                    aria-label={`Row ${r + 1} Column ${c + 1}`}
-                    className={`h-10 w-10 sm:h-12 sm:w-12 rounded-full border-2 transition-all cursor-pointer ${
-                      cell === "1"
-                        ? "border-rose-300 bg-rose-500 shadow-md shadow-rose-500/30"
-                        : cell === "2"
-                        ? "border-amber-200 bg-amber-400 shadow-md shadow-amber-400/30"
-                        : "border-blue-900 bg-slate-950 hover:border-blue-500"
-                    }`}
-                  />
-                ))
+                row.map((cell, c) => {
+                  const droppedPlayer = droppedCells[`${r}-${c}`];
+                  const dropStyle: CSSProperties | undefined = droppedPlayer
+                    ? ({
+                        "--drop-rows": r + 1,
+                        animationDelay: droppedPlayer === "2" ? "150ms" : "0ms",
+                      } as CSSProperties)
+                    : undefined;
+                  return (
+                    <button
+                      key={`${r}-${c}`}
+                      type="button"
+                      disabled={state.game_over || loading}
+                      onClick={() => dropPiece(c + 1)}
+                      aria-label={`Row ${r + 1} Column ${c + 1}`}
+                      style={dropStyle}
+                      className={`h-10 w-10 sm:h-12 sm:w-12 rounded-full border-2 transition-all cursor-pointer ${
+                        droppedPlayer ? "animate-connect4-drop" : ""
+                      } ${
+                        cell === "1"
+                          ? "border-rose-300 bg-rose-500 shadow-md shadow-rose-500/30"
+                          : cell === "2"
+                          ? "border-amber-200 bg-amber-400 shadow-md shadow-amber-400/30"
+                          : "border-blue-900 bg-slate-950 hover:border-blue-500"
+                      }`}
+                    />
+                  );
+                })
               )}
             </div>
           </div>

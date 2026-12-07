@@ -12,6 +12,14 @@ export function SnakeClient() {
   const [autoTick, setAutoTick] = useState(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const busyRef = useRef(false);
+  const stateRef = useRef<SnakeState | null>(null);
+  const pendingDirRef = useRef<"up" | "right" | "down" | "left" | null>(null);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  const tickMs = Math.max(110, 360 - (state?.score ?? 0) * 14);
 
   const startGame = useCallback(async () => {
     setLoading(true);
@@ -64,51 +72,97 @@ export function SnakeClient() {
     }
   };
 
-  const moveStep = useCallback(
-    async (distance = 1) => {
-      if (!state || state.game_over || busyRef.current) return;
-      busyRef.current = true;
-      setError(null);
-      try {
-        const data = await apiRequest<SnakeState>(
-          `/api/games/snake/${state.session_id}/move`,
-          {
-            method: "POST",
-            body: JSON.stringify({ distance }),
-          }
-        );
-        setState(data);
-        if (data.game_over) setAutoTick(false);
-      } catch (err) {
-        setAutoTick(false);
-        setError(err instanceof ApiError ? err.message : "Failed to move");
-      } finally {
-        busyRef.current = false;
+  const moveStep = useCallback(async (distance = 1) => {
+    const current = stateRef.current;
+    if (!current || current.game_over || busyRef.current) return;
+    busyRef.current = true;
+    setError(null);
+    try {
+      let working = current;
+      const queuedDir = pendingDirRef.current;
+      if (queuedDir && queuedDir !== working.direction) {
+        pendingDirRef.current = null;
+        try {
+          working = await apiRequest<SnakeState>(
+            `/api/games/snake/${working.session_id}/direction`,
+            {
+              method: "POST",
+              body: JSON.stringify({ direction: queuedDir }),
+            }
+          );
+          setState(working);
+        } catch (dirErr) {
+          setError(dirErr instanceof ApiError ? dirErr.message : "Invalid direction");
+        }
+      } else {
+        pendingDirRef.current = null;
       }
-    },
-    [state]
-  );
+
+      const data = await apiRequest<SnakeState>(
+        `/api/games/snake/${working.session_id}/move`,
+        {
+          method: "POST",
+          body: JSON.stringify({ distance }),
+        }
+      );
+      setState(data);
+      if (data.game_over) setAutoTick(false);
+    } catch (err) {
+      setAutoTick(false);
+      setError(err instanceof ApiError ? err.message : "Failed to move");
+    } finally {
+      busyRef.current = false;
+    }
+  }, []);
 
   const steerAndMove = useCallback(
     async (direction: "up" | "right" | "down" | "left") => {
-      if (!state || state.game_over || busyRef.current) return;
-      busyRef.current = true;
-      setError(null);
-      try {
-        let currentState = state;
-        if (direction !== state.direction) {
-          currentState = await apiRequest<SnakeState>(
-            `/api/games/snake/${state.session_id}/direction`,
+      const current = stateRef.current;
+      if (!current || current.game_over) return;
+
+      if (autoTick) {
+        if (busyRef.current) {
+          pendingDirRef.current = direction;
+          return;
+        }
+        if (direction === current.direction) return;
+        busyRef.current = true;
+        setError(null);
+        try {
+          const updated = await apiRequest<SnakeState>(
+            `/api/games/snake/${current.session_id}/direction`,
             {
               method: "POST",
               body: JSON.stringify({ direction }),
             }
           );
-          setState(currentState);
+          setState(updated);
+        } catch (err) {
+          setError(err instanceof ApiError ? err.message : "Invalid direction");
+        } finally {
+          busyRef.current = false;
         }
-        if (!autoTick && !currentState.game_over) {
+        return;
+      }
+
+      if (busyRef.current) return;
+      busyRef.current = true;
+      setError(null);
+      try {
+        let working = current;
+        if (direction !== current.direction) {
+          working = await apiRequest<SnakeState>(
+            `/api/games/snake/${current.session_id}/direction`,
+            {
+              method: "POST",
+              body: JSON.stringify({ direction }),
+            }
+          );
+          setState(working);
+        }
+        if (!working.game_over) {
           const moved = await apiRequest<SnakeState>(
-            `/api/games/snake/${state.session_id}/move`,
+            `/api/games/snake/${working.session_id}/move`,
             {
               method: "POST",
               body: JSON.stringify({ distance: 1 }),
@@ -123,16 +177,16 @@ export function SnakeClient() {
         busyRef.current = false;
       }
     },
-    [state, autoTick]
+    [autoTick]
   );
 
   useEffect(() => {
     if (!autoTick || !state || state.game_over) return;
     const timer = setInterval(() => {
       moveStep(1);
-    }, 350);
+    }, tickMs);
     return () => clearInterval(timer);
-  }, [autoTick, state, moveStep]);
+  }, [autoTick, state?.session_id, state?.game_over, tickMs, moveStep]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -248,14 +302,18 @@ export function SnakeClient() {
           </div>
 
           <div className="flex w-full max-w-xs flex-col gap-4">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2">
               <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                <div className="text-xs text-slate-400">Apples Eaten</div>
+                <div className="text-xs text-slate-400">Apples</div>
                 <div className="text-2xl font-bold text-emerald-400">{state.score}</div>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                <div className="text-xs text-slate-400">Snake Length</div>
+                <div className="text-xs text-slate-400">Length</div>
                 <div className="text-2xl font-bold text-white">{state.snake_size}</div>
+              </div>
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                <div className="text-xs text-slate-400">Speed</div>
+                <div className="text-xl font-bold text-cyan-400">{(360 / tickMs).toFixed(1)}x</div>
               </div>
             </div>
 
