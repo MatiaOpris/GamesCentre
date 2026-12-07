@@ -13,6 +13,7 @@ class Service:
         self.__current_direction = 0
         self.__game_status = 1
         self.__count = 0
+        self.__body = []
 
     def create_board(self):
         self.repository.create_board()
@@ -47,6 +48,7 @@ class Service:
         self.__current_direction = 0
         self.__game_status = 1
         self.__count = 0
+        self.__body = [(x, y)]
 
         self.repository.set_board(board)
 
@@ -92,6 +94,7 @@ class Service:
 
                 self.__head_x = next_x
                 self.__head_y = next_y
+                self.__body.insert(0, (next_x, next_y))
                 taken = 1
                 self.__snake_size += 1
 
@@ -101,9 +104,15 @@ class Service:
                     board[self.__head_x][self.__head_y] = '+'
                 self.__head_x = next_x
                 self.__head_y = next_y
+                self.__body.insert(0, (next_x, next_y))
 
-                board[self.__last_x][self.__last_y] = ''
-                self.__last_x, self.__last_y = self.get_last_position(board, self.__head_x, self.__head_y)
+                if len(self.__body) > self.__snake_size:
+                    old_x, old_y = self.__body.pop()
+                    board[old_x][old_y] = ''
+                    self.__last_x, self.__last_y = self.__body[-1]
+                else:
+                    board[self.__last_x][self.__last_y] = ''
+                    self.__last_x, self.__last_y = self.get_last_position(board, self.__head_x, self.__head_y)
 
             if taken == 1:
                 self.__count += 1
@@ -119,10 +128,11 @@ class Service:
         self.repository.set_board(board)
 
     def get_last_position(self, board, head_x, head_y):
+        if len(self.__body) >= self.__snake_size and self.__body:
+            return self.__body[-1]
         board_size = self.repository.get_board_size()
         directions = [(-1, 0), (0, 1), (1, 0), (0, -1)]
-        last_head_x = -1
-        last_head_y = -1
+        visited = {(head_x, head_y)}
 
         if self.__snake_size == 1:
             return head_x, head_y
@@ -130,11 +140,11 @@ class Service:
             verify = False
             for d in range(len(directions)):
                 dx, dy = directions[d]
-                if 0 <= head_x + dx <= board_size - 1 and 0 <= head_y + dy <= board_size - 1:
-                    if board[head_x + dx][head_y + dy] == '+' and (last_head_x != head_x + dx or last_head_y != head_y + dy):
-                        last_head_x = head_x
-                        last_head_y = head_y
-                        head_x, head_y = head_x + dx, head_y + dy
+                nx, ny = head_x + dx, head_y + dy
+                if 0 <= nx <= board_size - 1 and 0 <= ny <= board_size - 1:
+                    if board[nx][ny] == '+' and (nx, ny) not in visited:
+                        visited.add((nx, ny))
+                        head_x, head_y = nx, ny
                         verify = True
                         break
             if not verify:
