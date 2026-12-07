@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 class OrderAndChaosStartRequest(BaseModel):
     load_index: int | None = Field(default=None, ge=0)
+    difficulty: int = Field(default=2, ge=1, le=4)
 
 
 class OrderAndChaosMoveRequest(BaseModel):
@@ -19,6 +20,8 @@ class OrderAndChaosLoadRequest(BaseModel):
 class OrderAndChaosStateResponse(BaseModel):
     session_id: str
     board: list[list[str]]
+    difficulty: int = 2
+    difficulty_label: str = "Medium"
     status: Literal["playing", "order_wins", "chaos_wins"]
     winning_symbol: str | None = None
     saved_boards_count: int

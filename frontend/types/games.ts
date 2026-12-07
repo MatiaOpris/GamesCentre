@@ -30,6 +30,8 @@ export interface GameOfLifeState {
 export interface OrderAndChaosState {
   session_id: string;
   board: string[][];
+  difficulty: number;
+  difficulty_label: string;
   status: "playing" | "order_wins" | "chaos_wins";
   winning_symbol?: string | null;
   saved_boards_count: number;

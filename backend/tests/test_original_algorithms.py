@@ -180,6 +180,18 @@ def test_order_and_chaos_ai_places_opposite_symbol():
         assert o_count == 1
 
 
+def test_order_and_chaos_all_difficulties():
+    for diff in (1, 2, 3, 4):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = OacRepo(data_dir=Path(tmp))
+            service = OacService(repo)
+            service.start_game(0, 0)
+            service.human_and_ai_moves(2, 2, "X", difficulty=diff)
+            board = repo.get_board()
+            filled = sum(1 for row in board for cell in row if cell in ("X", "O"))
+            assert filled == 2
+
+
 # ---------------------------------------------------------------------------
 # Connect Four
 # ---------------------------------------------------------------------------
