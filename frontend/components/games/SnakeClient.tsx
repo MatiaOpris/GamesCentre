@@ -5,6 +5,42 @@ import { GameShell } from "@/components/GameShell";
 import { ApiError, apiRequest } from "@/lib/api";
 import { SnakeState } from "@/types/games";
 
+function AppleIcon({ className = "h-6 w-6" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+      <path d="M16 7c0-2.5 2-4.5 4.5-4.5.3 2.3-1.4 4.5-4.5 4.5z" fill="#4DC02C" />
+      <path d="M15.5 7.5c0-1.8-.5-3.2-1.5-4" stroke="#5A3A1A" strokeWidth="2" strokeLinecap="round" fill="none" />
+      <circle cx="16" cy="18" r="10" fill="#E7471D" />
+      <ellipse cx="12.5" cy="14" rx="2.5" ry="1.4" transform="rotate(-30 12.5 14)" fill="#FF8A65" opacity="0.7" />
+    </svg>
+  );
+}
+
+function SnakeHead({ direction }: { direction: "up" | "right" | "down" | "left" }) {
+  const rotation =
+    direction === "up"
+      ? "-rotate-90"
+      : direction === "down"
+      ? "rotate-90"
+      : direction === "left"
+      ? "rotate-180"
+      : "rotate-0";
+
+  return (
+    <div className={`relative flex h-full w-full items-center justify-center rounded-lg bg-[#3B6AF5] shadow-sm ${rotation}`}>
+      {/* Forked tongue */}
+      <div className="absolute -right-1.5 h-1 w-2 rounded-r-full bg-rose-500" />
+      {/* Eyes */}
+      <div className="absolute right-1 top-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-white">
+        <div className="h-1.5 w-1.5 translate-x-0.5 rounded-full bg-slate-950" />
+      </div>
+      <div className="absolute right-1 bottom-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-white">
+        <div className="h-1.5 w-1.5 translate-x-0.5 rounded-full bg-slate-950" />
+      </div>
+    </div>
+  );
+}
+
 export function SnakeClient() {
   const [state, setState] = useState<SnakeState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -18,24 +54,6 @@ export function SnakeClient() {
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
-
-  const tickMs = Math.max(110, 360 - (state?.score ?? 0) * 14);
-
-  const startGame = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    setAutoTick(false);
-    try {
-      const data = await apiRequest<SnakeState>("/api/games/snake/", {
-        method: "POST",
-      });
-      setState(data);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to start Snake");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -54,11 +72,31 @@ export function SnakeClient() {
     };
   }, []);
 
+  const tickMs = Math.max(110, 360 - (state?.score ?? 0) * 14);
+
+  const startGame = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setAutoTick(false);
+    pendingDirRef.current = null;
+    try {
+      const data = await apiRequest<SnakeState>("/api/games/snake/", {
+        method: "POST",
+      });
+      setState(data);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to start Snake");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   const restartGame = async () => {
     if (!state) return startGame();
     setLoading(true);
     setError(null);
     setAutoTick(false);
+    pendingDirRef.current = null;
     try {
       const data = await apiRequest<SnakeState>(
         `/api/games/snake/${state.session_id}/restart`,
@@ -180,13 +218,30 @@ export function SnakeClient() {
     [autoTick]
   );
 
+  // Self-scheduling dynamic Auto-Run loop (Google Snake style)
   useEffect(() => {
     if (!autoTick || !state || state.game_over) return;
-    const timer = setInterval(() => {
-      moveStep(1);
-    }, tickMs);
-    return () => clearInterval(timer);
-  }, [autoTick, state?.session_id, state?.game_over, tickMs, moveStep]);
+    let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout>;
+
+    const scheduleNext = () => {
+      const score = stateRef.current?.score ?? 0;
+      const delay = Math.max(110, 360 - score * 14);
+      timeoutId = setTimeout(async () => {
+        if (cancelled) return;
+        await moveStep(1);
+        if (!cancelled && stateRef.current && !stateRef.current.game_over) {
+          scheduleNext();
+        }
+      }, delay);
+    };
+
+    scheduleNext();
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [autoTick, state?.session_id, state?.game_over, moveStep]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -241,7 +296,7 @@ export function SnakeClient() {
   return (
     <GameShell
       title="Snake"
-      subtitle="Original 10×10 Python Snake. Swipe on mobile, click arrows, or use WASD / Arrow keys to move."
+      subtitle="Google Snake Arcade style powered by your original 10×10 Python engine. Swipe, click, or use WASD / Arrow keys."
       statusMessage={state?.message}
       error={error}
       loading={loading}
@@ -251,10 +306,10 @@ export function SnakeClient() {
           type="button"
           onClick={() => setAutoTick((v) => !v)}
           disabled={!state || state.game_over}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+          className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
             autoTick
-              ? "bg-amber-500 text-slate-950 hover:bg-amber-400"
-              : "bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+              ? "bg-amber-400 text-slate-950 hover:bg-amber-300"
+              : "bg-[#4DC02C] text-slate-950 hover:bg-[#5cd438]"
           }`}
         >
           {autoTick ? "Pause Auto-Run" : "Start Auto-Run"}
@@ -265,58 +320,86 @@ export function SnakeClient() {
         <div className="py-12 text-center text-slate-400">Loading Snake arena...</div>
       ) : (
         <div className="flex flex-col items-center gap-6 md:flex-row md:items-start md:justify-center">
-          <div
-            className="grid gap-1 rounded-xl border border-slate-700 bg-slate-950 p-3 touch-none select-none"
-            style={{
-              gridTemplateColumns: `repeat(${state.board_size}, minmax(0, 1fr))`,
-            }}
-            role="grid"
-            aria-label="Snake board"
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-          >
-            {state.board.map((row, r) =>
-              row.map((cell, c) => {
-                let cellStyle = "bg-slate-900 border-slate-800/70";
-                let label = "empty";
-                if (cell === "*") {
-                  cellStyle = "bg-emerald-400 border-emerald-300 shadow-sm shadow-emerald-500/40";
-                  label = "snake head";
-                } else if (cell === "+") {
-                  cellStyle = "bg-emerald-600 border-emerald-500";
-                  label = "snake body";
-                } else if (cell === "a") {
-                  cellStyle = "bg-rose-500 border-rose-400 rounded-full";
-                  label = "apple";
-                }
-                return (
-                  <div
-                    key={`${r}-${c}`}
-                    role="gridcell"
-                    aria-label={label}
-                    className={`h-7 w-7 sm:h-8 sm:w-8 rounded border transition-colors ${cellStyle}`}
-                  />
-                );
-              })
-            )}
-          </div>
-
-          <div className="flex w-full max-w-xs flex-col gap-4">
-            <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                <div className="text-xs text-slate-400">Apples</div>
-                <div className="text-2xl font-bold text-emerald-400">{state.score}</div>
+          {/* Google Snake Arcade Cabinet */}
+          <div className="overflow-hidden rounded-2xl border-4 border-[#578A34] bg-[#578A34] shadow-2xl">
+            {/* Top Arcade Score Bar */}
+            <div className="flex items-center justify-between bg-[#4A752C] px-4 py-2.5 text-white">
+              <div className="flex items-center gap-4">
+                <div className="flex items-center gap-1.5">
+                  <AppleIcon className="h-6 w-6" />
+                  <span className="text-xl font-extrabold tabular-nums">{state.score}</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-lime-100">
+                  <span>Len:</span>
+                  <span className="tabular-nums">{state.snake_size}</span>
+                </div>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                <div className="text-xs text-slate-400">Length</div>
-                <div className="text-2xl font-bold text-white">{state.snake_size}</div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                <div className="text-xs text-slate-400">Speed</div>
-                <div className="text-xl font-bold text-cyan-400">{(360 / tickMs).toFixed(1)}x</div>
+              <div className="rounded-full bg-[#3d6323] px-2.5 py-0.5 text-xs font-bold text-lime-200">
+                {(360 / tickMs).toFixed(1)}x Speed
               </div>
             </div>
 
+            {/* Checkerboard Grass Grid */}
+            <div className="relative p-2.5">
+              <div
+                className="grid touch-none select-none overflow-hidden rounded-lg"
+                style={{
+                  gridTemplateColumns: `repeat(${state.board_size}, minmax(0, 1fr))`,
+                }}
+                role="grid"
+                aria-label="Snake board"
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+              >
+                {state.board.map((row, r) =>
+                  row.map((cell, c) => {
+                    const isEven = (r + c) % 2 === 0;
+                    const grassBg = isEven ? "bg-[#AAD751]" : "bg-[#A2D149]";
+                    let label = "empty";
+                    if (cell === "*") label = "snake head";
+                    else if (cell === "+") label = "snake body";
+                    else if (cell === "a") label = "apple";
+
+                    return (
+                      <div
+                        key={`${r}-${c}`}
+                        role="gridcell"
+                        aria-label={label}
+                        className={`flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center p-0.5 ${grassBg}`}
+                      >
+                        {cell === "*" && <SnakeHead direction={state.direction} />}
+                        {cell === "+" && (
+                          <div className="h-full w-full rounded-md bg-[#4E7CF6] shadow-xs" />
+                        )}
+                        {cell === "a" && <AppleIcon className="h-7 w-7 drop-shadow-xs" />}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {state.game_over && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/70 backdrop-blur-[2px] p-4 text-center">
+                  <div className="rounded-2xl border border-[#578A34] bg-[#4A752C] px-6 py-5 shadow-xl">
+                    <div className="text-2xl font-extrabold text-white">Game Over</div>
+                    <p className="mt-1 text-sm text-lime-100">
+                      Apples eaten: <span className="font-bold">{state.score}</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={restartGame}
+                      className="mt-4 rounded-xl bg-[#4E7CF6] px-5 py-2 text-sm font-bold text-white hover:bg-[#3B6AF5] transition-colors cursor-pointer"
+                    >
+                      Play Again
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Side Controls */}
+          <div className="flex w-full max-w-xs flex-col gap-4">
             <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
               <div className="mb-3 flex items-center justify-between text-xs text-slate-400">
                 <span>Controls</span>
@@ -369,13 +452,6 @@ export function SnakeClient() {
                 <div />
               </div>
             </div>
-
-            {state.game_over && (
-              <div className="rounded-xl border border-rose-500/40 bg-rose-950/50 p-4 text-center">
-                <div className="text-lg font-bold text-rose-300">Game Over!</div>
-                <p className="mt-1 text-xs text-slate-300">Final score: {state.score}</p>
-              </div>
-            )}
           </div>
         </div>
       )}
