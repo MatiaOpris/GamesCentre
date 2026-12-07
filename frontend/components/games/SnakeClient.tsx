@@ -46,14 +46,21 @@ export function SnakeClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [autoTick, setAutoTick] = useState(false);
+  const [applesPerStep, setApplesPerStep] = useState(5);
+  const [speedStepMs, setSpeedStepMs] = useState(15);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const busyRef = useRef(false);
   const stateRef = useRef<SnakeState | null>(null);
   const pendingDirRef = useRef<"up" | "right" | "down" | "left" | null>(null);
+  const tickConfigRef = useRef({ applesPerStep: 5, speedStepMs: 15 });
 
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  useEffect(() => {
+    tickConfigRef.current = { applesPerStep, speedStepMs };
+  }, [applesPerStep, speedStepMs]);
 
   useEffect(() => {
     let active = true;
@@ -72,7 +79,11 @@ export function SnakeClient() {
     };
   }, []);
 
-  const tickMs = Math.max(110, 360 - (state?.score ?? 0) * 14);
+  const BASE_TICK_MS = 380;
+  const MIN_TICK_MS = 120;
+  const stairsClimbed = Math.floor((state?.score ?? 0) / applesPerStep);
+  const tickMs = Math.max(MIN_TICK_MS, BASE_TICK_MS - stairsClimbed * speedStepMs);
+  const applesToNextStair = applesPerStep - ((state?.score ?? 0) % applesPerStep);
 
   const startGame = useCallback(async () => {
     setLoading(true);
@@ -224,22 +235,26 @@ export function SnakeClient() {
     let cancelled = false;
     let timeoutId: ReturnType<typeof setTimeout>;
 
+    const computeDelay = (score: number) => {
+      const cfg = tickConfigRef.current;
+      const level = Math.floor(score / cfg.applesPerStep);
+      return Math.max(120, 380 - level * cfg.speedStepMs);
+    };
+
     const scheduleNext = (waitMs: number) => {
       timeoutId = setTimeout(async () => {
         if (cancelled) return;
         const startedAt = performance.now();
         await moveStep(1);
         if (!cancelled && stateRef.current && !stateRef.current.game_over) {
-          const score = stateRef.current.score ?? 0;
-          const targetDelay = Math.max(110, 360 - score * 14);
+          const targetDelay = computeDelay(stateRef.current.score ?? 0);
           const elapsed = performance.now() - startedAt;
           scheduleNext(Math.max(0, targetDelay - elapsed));
         }
       }, waitMs);
     };
 
-    const initialScore = stateRef.current?.score ?? 0;
-    scheduleNext(Math.max(110, 360 - initialScore * 14));
+    scheduleNext(computeDelay(stateRef.current?.score ?? 0));
     return () => {
       cancelled = true;
       clearTimeout(timeoutId);
@@ -338,7 +353,7 @@ export function SnakeClient() {
                 </div>
               </div>
               <div className="rounded-full bg-[#3d6323] px-2.5 py-0.5 text-xs font-bold text-lime-200">
-                {(360 / tickMs).toFixed(1)}x Speed
+                Lv.{stairsClimbed + 1} · {(BASE_TICK_MS / tickMs).toFixed(1)}x
               </div>
             </div>
 
@@ -483,6 +498,49 @@ export function SnakeClient() {
                   ↓ Down
                 </button>
                 <div />
+              </div>
+            </div>
+
+            {/* Configurable Speed Stairs */}
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-200">Speed Stairs</span>
+                <span className="text-lime-400">
+                  Next in {applesToNextStair} apple{applesToNextStair === 1 ? "" : "s"}
+                </span>
+              </div>
+
+              <div className="space-y-2 text-xs">
+                <label className="flex items-center justify-between gap-2 text-slate-400">
+                  <span>Increase every</span>
+                  <select
+                    aria-label="Apples per speed stair"
+                    value={applesPerStep}
+                    onChange={(e) => setApplesPerStep(Number(e.target.value))}
+                    className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                  >
+                    <option value={2}>2 apples</option>
+                    <option value={3}>3 apples</option>
+                    <option value={5}>5 apples</option>
+                    <option value={8}>8 apples</option>
+                    <option value={10}>10 apples</option>
+                  </select>
+                </label>
+
+                <label className="flex items-center justify-between gap-2 text-slate-400">
+                  <span>Speed boost</span>
+                  <select
+                    aria-label="Speed increase per stair"
+                    value={speedStepMs}
+                    onChange={(e) => setSpeedStepMs(Number(e.target.value))}
+                    className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                  >
+                    <option value={10}>Gentle (-10ms)</option>
+                    <option value={15}>Gradual (-15ms)</option>
+                    <option value={25}>Moderate (-25ms)</option>
+                    <option value={40}>Turbo (-40ms)</option>
+                  </select>
+                </label>
               </div>
             </div>
           </div>
