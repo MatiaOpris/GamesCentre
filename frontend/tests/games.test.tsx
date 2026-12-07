@@ -79,6 +79,92 @@ describe("ShipsBattlefieldClient", () => {
       expect(screen.getByText("battle")).toBeInTheDocument();
     });
   });
+
+  it("places multiple ships and clears placement", async () => {
+    const empty10x10 = Array.from({ length: 10 }, () => Array(10).fill("water"));
+    const withCarrier = empty10x10.map((row, r) =>
+      r === 0 ? row.map((c, idx) => (idx >= 5 ? "ship" : c)) : row
+    );
+    const withTwoShips = withCarrier.map((row, r) =>
+      r === 2 ? row.map((c, idx) => (idx <= 1 ? "ship" : c)) : row
+    );
+
+    const base = {
+      session_id: "sess-456",
+      phase: "placement",
+      enemy_waters: Array.from({ length: 10 }, () => Array(10).fill("unknown")),
+      player_ships_remaining: 0,
+      enemy_ships_remaining: 5,
+      player_sunk_ships: [],
+      enemy_sunk_ships: [],
+      player_attacks: 0,
+      computer_attacks: 0,
+      game_over: false,
+    };
+
+    const initial = {
+      ...base,
+      my_fleet: empty10x10,
+      placed_ships: [],
+      unplaced_ships: [
+        { name: "carrier", size: 5 },
+        { name: "destroyer", size: 2 },
+      ],
+      message: "Place your fleet",
+    };
+    const afterFirst = {
+      ...base,
+      my_fleet: withCarrier,
+      placed_ships: ["carrier"],
+      unplaced_ships: [{ name: "destroyer", size: 2 }],
+      player_ships_remaining: 1,
+      message: "Placed carrier",
+    };
+    const afterSecond = {
+      ...base,
+      my_fleet: withTwoShips,
+      placed_ships: ["carrier", "destroyer"],
+      unplaced_ships: [],
+      player_ships_remaining: 2,
+      message: "Placed destroyer",
+    };
+    const afterClear = { ...initial, message: "Placement cleared" };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => initial })
+      .mockResolvedValueOnce({ ok: true, json: async () => afterFirst })
+      .mockResolvedValueOnce({ ok: true, json: async () => afterSecond })
+      .mockResolvedValueOnce({ ok: true, json: async () => afterClear });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<ShipsBattlefieldClient />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("My Fleet F1: water")).toBeInTheDocument();
+    });
+
+    // Place first ship via pointerDown + pointerUp
+    fireEvent.pointerDown(screen.getByLabelText("My Fleet F1: water"));
+    fireEvent.pointerUp(window);
+    await waitFor(() => {
+      expect(screen.getByText("Placed carrier")).toBeInTheDocument();
+    });
+
+    // Place second ship via pointerDown + pointerUp
+    fireEvent.pointerDown(screen.getByLabelText("My Fleet A3: water"));
+    fireEvent.pointerUp(window);
+    await waitFor(() => {
+      expect(screen.getByText("Placed destroyer")).toBeInTheDocument();
+    });
+
+    // Clear placement
+    fireEvent.click(screen.getByText("Clear"));
+    await waitFor(() => {
+      expect(screen.getByText("Placement cleared")).toBeInTheDocument();
+    });
+  });
 });
 
 describe("ConnectFourClient", () => {

@@ -15,7 +15,11 @@ export function ShipsBattlefieldClient() {
   const [error, setError] = useState<string | null>(null);
   const [dragOrigin, setDragOrigin] = useState<{ row: number; col: number } | null>(null);
   const [hoverCell, setHoverCell] = useState<{ row: number; col: number } | null>(null);
-  const justDraggedRef = useRef(false);
+  const previewRef = useRef<{
+    startRow: number;
+    startCol: number;
+    orientation: "H" | "V";
+  } | null>(null);
 
   const startGame = useCallback(async () => {
     setLoading(true);
@@ -121,17 +125,27 @@ export function ShipsBattlefieldClient() {
   }, [state, selectedShipSize, dragOrigin, hoverCell, orientation]);
 
   useEffect(() => {
+    previewRef.current = placementPreview
+      ? {
+          startRow: placementPreview.startRow,
+          startCol: placementPreview.startCol,
+          orientation: placementPreview.orientation,
+        }
+      : null;
+  }, [placementPreview]);
+
+  useEffect(() => {
     if (!dragOrigin) return;
     const handlePointerUp = () => {
-      justDraggedRef.current = true;
-      if (placementPreview) {
-        placeShip(placementPreview.startRow, placementPreview.startCol, placementPreview.orientation);
-      }
+      const target = previewRef.current;
       setDragOrigin(null);
+      if (target) {
+        placeShip(target.startRow, target.startCol, target.orientation);
+      }
     };
     window.addEventListener("pointerup", handlePointerUp);
     return () => window.removeEventListener("pointerup", handlePointerUp);
-  }, [dragOrigin, placementPreview, placeShip]);
+  }, [dragOrigin, placeShip]);
 
   const randomizeFleet = async () => {
     if (!state || state.phase !== "placement") return;
@@ -373,12 +387,9 @@ export function ShipsBattlefieldClient() {
                               setHoverCell({ row: r, col: c });
                             }
                           }}
-                          onClick={() => {
-                            if (justDraggedRef.current) {
-                              justDraggedRef.current = false;
-                              return;
-                            }
-                            if (!dragOrigin) {
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
                               placeShip(r, c, orientation);
                             }
                           }}
