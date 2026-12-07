@@ -17,4 +17,5 @@ class ConnectFourStateResponse(BaseModel):
     difficulty_label: str
     game_over: bool
     winner: Literal["human", "computer", "draw"] | None = None
+    winning_cells: list[list[int]] = []
     message: str | None = None

@@ -46,11 +46,14 @@ def _build_response(
     playable_board = [raw_board[row][1:8] for row in range(1, 7)]
     game_over, winner_code = state.services.is_game_over()
     winner = None
+    winning_cells: list[list[int]] = []
     if game_over:
         if winner_code == '1':
             winner = "human"
+            winning_cells = BoardActions.get_winning_cells_on_board(raw_board, '1')
         elif winner_code == '2':
             winner = "computer"
+            winning_cells = BoardActions.get_winning_cells_on_board(raw_board, '2')
         else:
             winner = "draw"
     return ConnectFourStateResponse(
@@ -60,6 +63,7 @@ def _build_response(
         difficulty_label=DIFFICULTY_LABELS[state.difficulty],
         game_over=game_over,
         winner=winner,
+        winning_cells=winning_cells,
         message=message,
     )
 

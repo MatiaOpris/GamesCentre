@@ -47,6 +47,27 @@ class BoardActions:
         return self.check_winner_on_board(self._board, player)
 
     @staticmethod
+    def get_winning_cells_on_board(board, player):
+        rows, columns, piece_alignment = 6, 7, 4
+        for row in range(1, rows + 1):
+            for column in range(1, columns - 2):
+                if all(board[row][column + i] == player for i in range(piece_alignment)):
+                    return [[row - 1, column + i - 1] for i in range(piece_alignment)]
+        for row in range(1, rows - 2):
+            for column in range(1, columns + 1):
+                if all(board[row + i][column] == player for i in range(piece_alignment)):
+                    return [[row + i - 1, column - 1] for i in range(piece_alignment)]
+        for row in range(1, rows - 2):
+            for column in range(1, columns - 2):
+                if all(board[row + i][column + i] == player for i in range(piece_alignment)):
+                    return [[row + i - 1, column + i - 1] for i in range(piece_alignment)]
+        for row in range(piece_alignment, rows + 1):
+            for column in range(1, columns - 2):
+                if all(board[row - i][column + i] == player for i in range(piece_alignment)):
+                    return [[row - i - 1, column + i - 1] for i in range(piece_alignment)]
+        return []
+
+    @staticmethod
     def check_winner_on_board(board, player):
         rows, columns, piece_alignment = 6, 7, 4
         for row in range(1, rows + 1):
