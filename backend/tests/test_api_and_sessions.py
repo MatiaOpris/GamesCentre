@@ -126,6 +126,17 @@ def test_security_headers_origin_and_rate_limit():
     assert res.headers.get("x-frame-options") == "DENY"
     assert res.headers.get("cache-control") == "no-store"
 
+    # Preflight OPTIONS from local dev port (e.g. Next.js fallback port 3006) must succeed
+    preflight = client.options(
+        "/api/games/snake/",
+        headers={
+            "Origin": "http://localhost:3006",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert preflight.status_code == 200
+
     # Disallowed Origin on POST must return 403
     bad_origin = client.post("/api/games/snake/", headers={"Origin": "https://evil.example.com"})
     assert bad_origin.status_code == 403
