@@ -56,11 +56,10 @@ class Service:
 
             if not blocked and any('1' in row for row in board):
                 found = False
-                ai_chars = ['O', 'X']
+                ai_char = 'O' if char == 'X' else 'X'
                 while not found:
                     ai_x = random.randint(0, 5)
                     ai_y = random.randint(0, 5)
-                    ai_char = random.choice(ai_chars)
                     if board[ai_x][ai_y] == '1':
                         board[ai_x][ai_y] = str(ai_char)
                         found = True

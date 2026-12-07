@@ -33,29 +33,37 @@ class Service:
             for i in range(1, len(word) - 1):
                 self.__words_letters.append(word[i])
 
-        scrambles = random.randint(0, len(self.__words_letters))
-        while scrambles > 0:
-            x = random.randint(0, len(self.__words_letters) - 1)
-            y = random.randint(0, len(self.__words_letters) - 1)
-            if x != y:
-                self.__words_letters[x], self.__words_letters[y] = self.__words_letters[y], self.__words_letters[x]
-                scrambles -= 1
+        result_sentence = self.repository.get_result_sentence()
+        can_differ = len(set(self.__words_letters)) > 1
+        for _ in range(25):
+            self.__sentence = ''
+            letters = list(self.__words_letters)
+            scrambles = random.randint(1, len(letters)) if len(letters) > 1 else 0
+            while scrambles > 0:
+                x = random.randint(0, len(letters) - 1)
+                y = random.randint(0, len(letters) - 1)
+                if x != y:
+                    letters[x], letters[y] = letters[y], letters[x]
+                    scrambles -= 1
 
-        count = 0
-        for word in words:
-            w = ''
-            for i in range(len(word)):
-                if i == 0:
-                    w += str(word[i])
-                elif i == len(word) - 1:
-                    w += str(word[i])
+            count = 0
+            for word in words:
+                w = ''
+                for i in range(len(word)):
+                    if i == 0:
+                        w += str(word[i])
+                    elif i == len(word) - 1:
+                        w += str(word[i])
+                    else:
+                        w += str(letters[count])
+                        count += 1
+                if word != words[len(words) - 1]:
+                    self.__sentence += str(w) + ' '
                 else:
-                    w += str(self.__words_letters[count])
-                    count += 1
-            if word != words[len(words) - 1]:
-                self.__sentence += str(w) + ' '
-            else:
-                self.__sentence += str(w)
+                    self.__sentence += str(w)
+
+            if not can_differ or self.__sentence != result_sentence:
+                break
 
         undo_list.append(self.__sentence)
 

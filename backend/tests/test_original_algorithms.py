@@ -141,6 +141,19 @@ def test_order_and_chaos_win_and_invalid_move():
         assert sym == "X"
 
 
+def test_order_and_chaos_ai_places_opposite_symbol():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = OacRepo(data_dir=Path(tmp))
+        service = OacService(repo)
+        service.start_game(0, 0)
+        service.human_and_ai_moves(2, 2, "X")
+        board = repo.get_board()
+        o_count = sum(1 for row in board for cell in row if cell == "O")
+        x_count = sum(1 for row in board for cell in row if cell == "X")
+        assert x_count == 1
+        assert o_count == 1
+
+
 # ---------------------------------------------------------------------------
 # Connect Four
 # ---------------------------------------------------------------------------
@@ -234,3 +247,12 @@ def test_scramble_swap_undo_and_status():
 
     with pytest.raises(ScrambleSentenceError):
         service.swap_letters(0, 1, 0, 1)  # same character
+
+
+def test_scramble_never_starts_already_solved():
+    for _ in range(15):
+        repo = ScrambleRepo()
+        service = ScrambleService(repo)
+        service.read_sentence_from_text_file()
+        service.scramble_sentence()
+        assert service.check_game_status() is None

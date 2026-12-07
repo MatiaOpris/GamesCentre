@@ -24,3 +24,22 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+@keyframes connect4-drop {
+  0% {
+    transform: translateY(calc(var(--drop-rows, 6) * -54px));
+    opacity: 0.7;
+  }
+  80% {
+    transform: translateY(3px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-connect4-drop {
+  animation: connect4-drop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
