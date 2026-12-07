@@ -36,7 +36,7 @@ class Settings:
 
     # Security limits
     MAX_REQUEST_BODY_BYTES: int = int(os.getenv("MAX_REQUEST_BODY_BYTES", "65536"))
-    RATE_LIMIT_REQUESTS: int = int(os.getenv("RATE_LIMIT_REQUESTS", "120"))
+    RATE_LIMIT_REQUESTS: int = int(os.getenv("RATE_LIMIT_REQUESTS", "600"))
     RATE_LIMIT_WINDOW_SECONDS: int = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
     CREATE_SESSION_RATE_LIMIT: int = int(os.getenv("CREATE_SESSION_RATE_LIMIT", "30"))
     ENFORCE_HTTPS_HEADERS: bool = os.getenv("ENFORCE_HTTPS_HEADERS", "false").lower() == "true"
