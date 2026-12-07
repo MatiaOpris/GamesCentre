@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import HomePage from "@/app/page";
 import { ShipsBattlefieldClient } from "@/components/games/ShipsBattlefieldClient";
 import { ConnectFourClient } from "@/components/games/ConnectFourClient";
+import { SnakeClient } from "@/components/games/SnakeClient";
 
 describe("Games Centre Landing Page", () => {
   it("renders all seven games with play links", () => {
@@ -100,5 +101,50 @@ describe("ConnectFourClient", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("Backend unavailable");
     });
+  });
+});
+
+describe("SnakeClient", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("steers and moves immediately when clicking a direction button", async () => {
+    const empty10x10 = Array.from({ length: 10 }, () => Array(10).fill(""));
+    const initial = {
+      session_id: "snake-1",
+      board: empty10x10,
+      board_size: 10,
+      score: 0,
+      snake_size: 1,
+      direction: "up",
+      game_status: 1,
+      game_over: false,
+      message: "Snake game started",
+    };
+    const turned = { ...initial, direction: "right", message: "Direction set to right" };
+    const moved = { ...turned, message: "Moved" };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => initial })
+      .mockResolvedValueOnce({ ok: true, json: async () => turned })
+      .mockResolvedValueOnce({ ok: true, json: async () => moved });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<SnakeClient />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Right →")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText("Right →"));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+    expect(fetchMock.mock.calls[1][0]).toContain("/api/games/snake/snake-1/direction");
+    expect(fetchMock.mock.calls[2][0]).toContain("/api/games/snake/snake-1/move");
   });
 });
