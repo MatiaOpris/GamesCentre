@@ -175,6 +175,9 @@ export function ConnectFourClient() {
               {state.board.map((row, r) =>
                 row.map((cell, c) => {
                   const droppedPlayer = droppedCells[`${r}-${c}`];
+                  const isWinningCell = state.winning_cells?.some(
+                    ([wr, wc]) => wr === r && wc === c
+                  );
                   const dropStyle: CSSProperties | undefined = droppedPlayer
                     ? ({
                         "--drop-rows": r + 1,
@@ -191,6 +194,8 @@ export function ConnectFourClient() {
                       style={dropStyle}
                       className={`h-10 w-10 sm:h-12 sm:w-12 rounded-full border-2 transition-all cursor-pointer ${
                         droppedPlayer ? "animate-connect4-drop" : ""
+                      } ${
+                        isWinningCell ? "ring-4 ring-white scale-105" : ""
                       } ${
                         cell === "1"
                           ? "border-rose-300 bg-rose-500 shadow-md shadow-rose-500/30"

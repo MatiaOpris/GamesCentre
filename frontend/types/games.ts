@@ -43,6 +43,7 @@ export interface ConnectFourState {
   difficulty_label: string;
   game_over: boolean;
   winner?: "human" | "computer" | "draw" | null;
+  winning_cells?: number[][];
   message?: string | null;
 }
 
