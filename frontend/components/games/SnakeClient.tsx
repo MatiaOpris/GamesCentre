@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { TouchEvent, useCallback, useEffect, useRef, useState } from "react";
 import { GameShell } from "@/components/GameShell";
 import { ApiError, apiRequest } from "@/lib/api";
 import { SnakeState } from "@/types/games";
@@ -10,6 +10,8 @@ export function SnakeClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [autoTick, setAutoTick] = useState(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const busyRef = useRef(false);
 
   const startGame = useCallback(async () => {
     setLoading(true);
@@ -62,29 +64,10 @@ export function SnakeClient() {
     }
   };
 
-  const changeDirection = useCallback(
-    async (direction: "up" | "right" | "down" | "left") => {
-      if (!state || state.game_over) return;
-      setError(null);
-      try {
-        const data = await apiRequest<SnakeState>(
-          `/api/games/snake/${state.session_id}/direction`,
-          {
-            method: "POST",
-            body: JSON.stringify({ direction }),
-          }
-        );
-        setState(data);
-      } catch (err) {
-        setError(err instanceof ApiError ? err.message : "Invalid direction");
-      }
-    },
-    [state]
-  );
-
   const moveStep = useCallback(
     async (distance = 1) => {
-      if (!state || state.game_over) return;
+      if (!state || state.game_over || busyRef.current) return;
+      busyRef.current = true;
       setError(null);
       try {
         const data = await apiRequest<SnakeState>(
@@ -99,9 +82,48 @@ export function SnakeClient() {
       } catch (err) {
         setAutoTick(false);
         setError(err instanceof ApiError ? err.message : "Failed to move");
+      } finally {
+        busyRef.current = false;
       }
     },
     [state]
+  );
+
+  const steerAndMove = useCallback(
+    async (direction: "up" | "right" | "down" | "left") => {
+      if (!state || state.game_over || busyRef.current) return;
+      busyRef.current = true;
+      setError(null);
+      try {
+        let currentState = state;
+        if (direction !== state.direction) {
+          currentState = await apiRequest<SnakeState>(
+            `/api/games/snake/${state.session_id}/direction`,
+            {
+              method: "POST",
+              body: JSON.stringify({ direction }),
+            }
+          );
+          setState(currentState);
+        }
+        if (!autoTick && !currentState.game_over) {
+          const moved = await apiRequest<SnakeState>(
+            `/api/games/snake/${state.session_id}/move`,
+            {
+              method: "POST",
+              body: JSON.stringify({ distance: 1 }),
+            }
+          );
+          setState(moved);
+          if (moved.game_over) setAutoTick(false);
+        }
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : "Invalid direction");
+      } finally {
+        busyRef.current = false;
+      }
+    },
+    [state, autoTick]
   );
 
   useEffect(() => {
@@ -114,18 +136,19 @@ export function SnakeClient() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "ArrowUp" || e.key === "w") {
+      const key = e.key.toLowerCase();
+      if (e.key === "ArrowUp" || key === "w") {
         e.preventDefault();
-        changeDirection("up");
-      } else if (e.key === "ArrowRight" || e.key === "d") {
+        steerAndMove("up");
+      } else if (e.key === "ArrowRight" || key === "d") {
         e.preventDefault();
-        changeDirection("right");
-      } else if (e.key === "ArrowDown" || e.key === "s") {
+        steerAndMove("right");
+      } else if (e.key === "ArrowDown" || key === "s") {
         e.preventDefault();
-        changeDirection("down");
-      } else if (e.key === "ArrowLeft" || e.key === "a") {
+        steerAndMove("down");
+      } else if (e.key === "ArrowLeft" || key === "a") {
         e.preventDefault();
-        changeDirection("left");
+        steerAndMove("left");
       } else if (e.key === " ") {
         e.preventDefault();
         moveStep(1);
@@ -133,12 +156,38 @@ export function SnakeClient() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [changeDirection, moveStep]);
+  }, [steerAndMove, moveStep]);
+
+  const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+    const touch = e.touches[0];
+    if (touch) {
+      touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+    }
+  };
+
+  const handleTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
+    if (!touchStartRef.current) return;
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - touchStartRef.current.x;
+    const dy = touch.clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+
+    const minSwipeDistance = 24;
+    if (Math.abs(dx) < minSwipeDistance && Math.abs(dy) < minSwipeDistance) {
+      return;
+    }
+    if (Math.abs(dx) > Math.abs(dy)) {
+      steerAndMove(dx > 0 ? "right" : "left");
+    } else {
+      steerAndMove(dy > 0 ? "down" : "up");
+    }
+  };
 
   return (
     <GameShell
       title="Snake"
-      subtitle="Original 10×10 Python Snake. Use Arrow keys / WASD to steer and Space to step (or toggle Auto-Run)."
+      subtitle="Original 10×10 Python Snake. Swipe on mobile, click arrows, or use WASD / Arrow keys to move."
       statusMessage={state?.message}
       error={error}
       loading={loading}
@@ -163,12 +212,14 @@ export function SnakeClient() {
       ) : (
         <div className="flex flex-col items-center gap-6 md:flex-row md:items-start md:justify-center">
           <div
-            className="grid gap-1 rounded-xl border border-slate-700 bg-slate-950 p-3"
+            className="grid gap-1 rounded-xl border border-slate-700 bg-slate-950 p-3 touch-none select-none"
             style={{
               gridTemplateColumns: `repeat(${state.board_size}, minmax(0, 1fr))`,
             }}
             role="grid"
             aria-label="Snake board"
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
           >
             {state.board.map((row, r) =>
               row.map((cell, c) => {
@@ -217,7 +268,7 @@ export function SnakeClient() {
                 <div />
                 <button
                   type="button"
-                  onClick={() => changeDirection("up")}
+                  onClick={() => steerAndMove("up")}
                   disabled={state.game_over}
                   className="rounded-lg bg-slate-800 py-2.5 text-sm font-semibold hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
                 >
@@ -226,7 +277,7 @@ export function SnakeClient() {
                 <div />
                 <button
                   type="button"
-                  onClick={() => changeDirection("left")}
+                  onClick={() => steerAndMove("left")}
                   disabled={state.game_over}
                   className="rounded-lg bg-slate-800 py-2.5 text-sm font-semibold hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
                 >
@@ -242,7 +293,7 @@ export function SnakeClient() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => changeDirection("right")}
+                  onClick={() => steerAndMove("right")}
                   disabled={state.game_over}
                   className="rounded-lg bg-slate-800 py-2.5 text-sm font-semibold hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
                 >
@@ -251,7 +302,7 @@ export function SnakeClient() {
                 <div />
                 <button
                   type="button"
-                  onClick={() => changeDirection("down")}
+                  onClick={() => steerAndMove("down")}
                   disabled={state.game_over}
                   className="rounded-lg bg-slate-800 py-2.5 text-sm font-semibold hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
                 >
