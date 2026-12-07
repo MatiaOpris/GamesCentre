@@ -188,8 +188,10 @@ def test_order_and_chaos_all_difficulties():
             service.start_game(0, 0)
             service.human_and_ai_moves(2, 2, "X", difficulty=diff)
             board = repo.get_board()
-            filled = sum(1 for row in board for cell in row if cell in ("X", "O"))
-            assert filled == 2
+            x_count = sum(1 for row in board for cell in row if cell == "X")
+            o_count = sum(1 for row in board for cell in row if cell == "O")
+            assert x_count == 1
+            assert o_count == 1
 
 
 # ---------------------------------------------------------------------------

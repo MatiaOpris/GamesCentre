@@ -115,44 +115,38 @@ class Service:
         return False
 
     def _godlike_chaos_move(self, board, char):
-        # 1. Block any 4-in-a-row of either symbol first
+        # 1. Always use the opposite symbol to the human player's chosen symbol
         opposite = 'O' if char == 'X' else 'X'
-        if self.check_and_block_four(board, opposite):
-            return
 
-        # 2. Block most urgent 3-in-a-row or 2-in-a-row open 5-cell window
+        # 2. Score all empty cells placing `opposite` to neutralize Order's open 5-cell windows
         best_score = -10**9
         best_move = None
         windows = list(self._iter_five_windows())
         empties = [(r, c) for r in range(6) for c in range(6) if board[r][c] == '1']
 
         for r, c in empties:
-            for sym in ('O', 'X'):
-                board[r][c] = sym
-                score = 0
-                for w in windows:
-                    vals = [board[wr][wc] for wr, wc in w]
-                    x_cnt = vals.count('X')
-                    o_cnt = vals.count('O')
-                    if x_cnt > 0 and o_cnt > 0:
-                        score += 10  # Dead window for Order!
-                    elif x_cnt == 4 or o_cnt == 4:
-                        score -= 1000
-                    elif x_cnt == 3 or o_cnt == 3:
-                        score -= 100
-                    elif x_cnt == 2 or o_cnt == 2:
-                        score -= 10
-                # Slight preference for opposite symbol on ties
-                if sym == opposite:
-                    score += 1
-                board[r][c] = '1'
-                if score > best_score:
-                    best_score = score
-                    best_move = (r, c, sym)
+            board[r][c] = opposite
+            score = 0
+            for w in windows:
+                vals = [board[wr][wc] for wr, wc in w]
+                x_cnt = vals.count('X')
+                o_cnt = vals.count('O')
+                if x_cnt > 0 and o_cnt > 0:
+                    score += 10  # Dead window for Order!
+                elif x_cnt == 4 or o_cnt == 4:
+                    score -= 1000
+                elif x_cnt == 3 or o_cnt == 3:
+                    score -= 100
+                elif x_cnt == 2 or o_cnt == 2:
+                    score -= 10
+            board[r][c] = '1'
+            if score > best_score:
+                best_score = score
+                best_move = (r, c)
 
         if best_move:
-            r, c, sym = best_move
-            board[r][c] = sym
+            r, c = best_move
+            board[r][c] = opposite
             self.repository.set_board(board)
 
     def check_and_block_four(self, board, char):
